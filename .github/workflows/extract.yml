@@ -1,0 +1,61 @@
+name: ROM Extractor
+
+on:
+  workflow_dispatch:
+    inputs:
+      rom_url:
+        description: 'رابط ملف الروم المباشر'
+        required: true
+        type: string
+      target_file:
+        description: 'اسم الملف المطلوب (اتركه فارغاً لعرض القائمة فقط)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  process_rom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: تحميل الروم إلى سيرفر GitHub
+        run: |
+          echo "جاري تحميل الملف..."
+          curl -L -o rom_file "${{ github.event.inputs.rom_url }}"
+          ls -lh rom_file
+
+      - name: فحص الملف وعرض القائمة أو الاستخراج
+        run: |
+          FILE_TYPE=$(file -b rom_file)
+          echo "نوع الملف: $FILE_TYPE"
+          
+          mkdir -p output
+          
+          if [ -z "${{ github.event.inputs.target_file }}" ]; then
+            echo "=== قائمة الملفات داخل الروم ===" > output/file_list.txt
+            if echo "$FILE_TYPE" | grep -qi "zip"; then
+              unzip -l rom_file >> output/file_list.txt
+            elif echo "$FILE_TYPE" | grep -qi "tar"; then
+              tar -tvf rom_file >> output/file_list.txt
+            else
+              echo "صيغة الملف غير مدعومة حالياً أو الرابط ليس ملف مضغوط مباشر." >> output/file_list.txt
+            fi
+            cat output/file_list.txt
+          else
+            echo "جاري استخراج الملف: ${{ github.event.inputs.target_file }}"
+            if echo "$FILE_TYPE" | grep -qi "zip"; then
+              unzip -j rom_file "${{ github.event.inputs.target_file }}" -d output/
+            elif echo "$FILE_TYPE" | grep -qi "tar"; then
+              tar -xvf rom_file -C output/ "${{ github.event.inputs.target_file }}"
+            fi
+            ls -lh output/
+          fi
+
+      - name: رفع النتيجة للتحميل المباشر
+        uses: actions/upload-artifact@v4
+        with:
+          name: extracted-result
+          path: output/
+          retention-days: 1
